@@ -50,6 +50,19 @@ class AccountClassifier:
                 transaction.postings.append(posting)
                 continue
 
+            commodity = self.settings.account_commodities.get(account)
+            if commodity is not None and commodity.currency != amount.currency:
+                # e.g. points redeemed as cash: -2189 P_NEXT @ 1 TWD
+                unit_price = Decimal(str(commodity.price))
+                units = self.beancount_api.make_amount(
+                    -amount.number / unit_price, commodity.currency
+                )
+                posting = self.beancount_api.make_posting(
+                    account, units, price=Amount(unit_price, amount.currency)
+                )
+                transaction.postings.append(posting)
+                continue
+
             self.beancount_api.create_and_add_transaction_posting(
                 transaction, account, -amount.number, amount.currency
             )

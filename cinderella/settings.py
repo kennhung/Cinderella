@@ -65,12 +65,22 @@ class LedgerProcessingSettings(SettingsBase):
 
 
 @dataclass
+class AccountCommodity(SettingsBase):
+    currency: str
+    # value of one unit of `currency` in the statement currency
+    price: str | int = "1"
+
+
+@dataclass
 class CinderellaSettings(SettingsBase):
     statement_settings: StatementSettings
     beancount_settings: BeancountSettings
     ledger_processing_settings: LedgerProcessingSettings
     default_accounts: Dict
     mappings: Dict
+    # accounts held in a non-operating commodity, e.g.
+    # {"Assets:Points:NPoint": {"currency": "P_NEXT", "price": "1"}}
+    account_commodities: Dict[str, AccountCommodity] = field(default_factory=dict)
 
     def get_mapping(self, source_name: str):
         return self.mappings.get(source_name, {})
