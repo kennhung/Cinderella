@@ -10,10 +10,9 @@ class EasyCard(StatementParser):
     """
     EasyCard (悠遊卡) transaction history.
 
-    Merchants on EasyCard are too diverse to classify reliably, so every
-    transaction that matches no mapping is skipped instead of falling back to
-    the default expense account. Hand-written entries are matched by
-    (date, account, amount) since their narrations rarely match the statement.
+    Merchants on EasyCard are too diverse to classify reliably; consider listing
+    "bank.easycard" in ledger_processing_settings.skip_unmatched_sources and
+    dedup_by_account_sources.
     """
 
     identifier = "easycard"
@@ -39,9 +38,6 @@ class EasyCard(StatementParser):
     def _parse_bank_statement(self, records: pd.DataFrame) -> Transactions:
         category = StatementType.bank
         transactions = Transactions(category, self.identifier)
-        transactions.skip_unmatched = True
-        # EasyCard spending is usually hand-written with custom narrations
-        transactions.dedup_by_account = True
 
         for _, record in records.iterrows():
             if pd.isna(record["交易金額"]):

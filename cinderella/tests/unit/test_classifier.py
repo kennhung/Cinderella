@@ -87,3 +87,44 @@ class TestAccountCommodities:
         assert posting.account == "Expenses:Other"
         assert posting.units == Amount(Decimal("100"), "TWD")
         assert posting.price is None
+
+
+class TestSourceOptions:
+    @pytest.mark.parametrize(
+        "sources, category, source, expected",
+        [
+            (["creditcard.next"], StatementType.creditcard, "next", True),
+            (["creditcard.next"], StatementType.bank, "next", False),
+            (["next"], StatementType.bank, "next", True),
+            (["next"], StatementType.creditcard, "next", True),
+            (["bank.easycard"], StatementType.bank, "next", False),
+            ([], StatementType.bank, "easycard", False),
+        ],
+    )
+    def test_source_enabled(self, sources, category, source, expected):
+        settings = make_settings()
+        assert (
+            settings.ledger_processing_settings.source_enabled(sources, category, source)
+            is expected
+        )
+
+    def test_skip_unmatched_from_settings(self, tmp_path):
+        from cinderella.cinderella import Cinderella
+
+        settings = make_settings(
+            ledger_processing_settings={"skip_unmatched_sources": ["creditcard.next"]}
+        )
+        settings.beancount_settings.output_beanfiles_folder = str(tmp_path)
+        cinderella = Cinderella(settings)
+
+        bank = make_transactions("咖啡", "-100")
+        card = make_transactions("咖啡", "-100")
+        card.category = StatementType.creditcard
+        group = {StatementType.bank: [bank], StatementType.creditcard: [card]}
+
+        cinderella._apply_source_options(group)
+        for transactions in (bank, card):
+            cinderella.classifier.classify_account(transactions)
+
+        assert bank.skip_unmatched is False and len(bank) == 1
+        assert card.skip_unmatched is True and len(card) == 0

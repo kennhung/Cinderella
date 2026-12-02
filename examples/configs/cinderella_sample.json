@@ -14,6 +14,12 @@
     }
   },
 
+  "ledger_processing_settings": {
+    "transfer_matching_days": 1,
+    "skip_unmatched_sources": ["bank.easycard"],
+    "dedup_by_account_sources": ["bank.easycard"]
+  },
+
   "beancount_settings": {
     "output_beanfiles_folder": "",
     "ignored_beanfiles_folder": "",

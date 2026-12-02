@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from cinderella.datatypes import StatementType
+from cinderella.datatypes import StatementType, Transactions
 from cinderella.parsers import get_parsers
 from cinderella.settings import CinderellaSettings
 from cinderella.classifier import AccountClassifier
@@ -55,9 +55,25 @@ class Cinderella:
             parsers.append(parser_cls())
         return parsers
 
+    def _apply_source_options(
+        self, transactions_group: dict[StatementType, list[Transactions]]
+    ) -> None:
+        ledger_settings = self.settings.ledger_processing_settings
+        for category, transactions_list in transactions_group.items():
+            for transactions in transactions_list:
+                transactions.skip_unmatched = ledger_settings.source_enabled(
+                    ledger_settings.skip_unmatched_sources, category, transactions.source
+                )
+                transactions.dedup_by_account = ledger_settings.source_enabled(
+                    ledger_settings.dedup_by_account_sources,
+                    category,
+                    transactions.source,
+                )
+
     def count_beans(self):
         # load all the transactions group
         transactions_group = self.statement_loader.load()
+        self._apply_source_options(transactions_group)
 
         # merge trans in receipt and card with same date and amount
         self.processor.merge_same_date_amount(

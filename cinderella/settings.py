@@ -62,6 +62,18 @@ class BeancountSettings(SettingsBase):
 @dataclass
 class LedgerProcessingSettings(SettingsBase):
     transfer_matching_days: int = 1
+    # Entries are "<category>.<source>" (e.g. "bank.easycard", "creditcard.next"),
+    # or "<source>" to cover every category of that source.
+    # drop transactions matching no mapping instead of using default accounts
+    skip_unmatched_sources: list[str] = field(default_factory=list)
+    # dedup against predefined beans by (date, account, amount) instead of title
+    dedup_by_account_sources: list[str] = field(default_factory=list)
+
+    @staticmethod
+    def source_enabled(
+        sources: list[str], category: StatementType, source: str
+    ) -> bool:
+        return source in sources or f"{category.name}.{source}" in sources
 
 
 @dataclass
