@@ -91,19 +91,40 @@ class TestParseCardRows:
         assert row["摘要"] == ""
         assert set(row) == set(CSV_COLUMNS)
 
+    def test_skips_foreign_transaction_fee(self):
+        # fee rows have no 消費地 but share the foreign row's 外幣折算日
+        words = card_line(
+            100,
+            word("ACME", 241, 262, 100),
+            word("300.00", 325, 349, 100),
+            word("US", 448, 459, 100),
+            word("10.00", 495, 519, 100),
+            word("2025/03/04", 540, 578, 100),
+        ) + card_line(
+            111,
+            word("5.00", 329, 349, 111),
+            word("5.00", 499, 519, 111),
+            word("2025/03/04", 540, 578, 111),
+        )
+
+        rows = parse_card_rows(words)
+        assert [r["摘要"] for r in rows] == ["ACME"]
+
     def test_skips_bank_and_period_lines(self):
         words = [
             # bank account section: one date per line
             word("2025/03/10", 128, 167, 300),
             word("TRANSFER", 243, 280, 300),
             word("5,000.00", 337, 371, 300),
-        ] + card_line(100, word("72.00", 329, 349, 100))
+        ] + card_line(100, word("72.00", 329, 349, 100), word("TW", 446, 459, 100))
 
         assert len(parse_card_rows(words)) == 1
 
     def test_rows_split_by_line(self):
-        words = card_line(100, word("50.00", 329, 349, 100)) + card_line(
-            111, word("60.00", 329, 349, 111), txn="2025/03/01"
+        words = card_line(
+            100, word("50.00", 329, 349, 100), word("TW", 446, 459, 100)
+        ) + card_line(
+            111, word("60.00", 329, 349, 111), word("TW", 446, 459, 111), txn="2025/03/01"
         )
 
         rows = parse_card_rows(words)
