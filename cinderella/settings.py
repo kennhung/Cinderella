@@ -7,6 +7,9 @@ from dacite.config import Config
 from enum import Enum
 from pprint import pformat
 import json
+import os
+import shlex
+import subprocess
 
 
 LOG_NAME = "Cinderella"
@@ -38,8 +41,46 @@ class SettingsBase:
 @dataclass
 class RawStatementProcessSettings(SettingsBase):
     statement_type: StatementType
-    password: str
-    after_processed: AfterProcessedAction
+    password: str = ""
+    after_processed: AfterProcessedAction = AfterProcessedAction.move
+    # Alternatives to keeping the password in the config file; set at most one.
+    # password_env names an environment variable holding the password.
+    password_env: str = ""
+    # password_command is run without a shell, and the first line it prints is
+    # the password, e.g. "pass show bank/ctbc".
+    password_command: str = ""
+
+    def get_password(self) -> str:
+        sources = [self.password, self.password_env, self.password_command]
+        if sum(bool(source) for source in sources) > 1:
+            raise ValueError(
+                "Set only one of password, password_env and password_command"
+            )
+
+        if self.password_env:
+            if self.password_env not in os.environ:
+                raise ValueError(
+                    f"Environment variable {self.password_env} is not set"
+                )
+            return os.environ[self.password_env]
+
+        if self.password_command:
+            try:
+                result = subprocess.run(
+                    shlex.split(self.password_command),
+                    stdout=subprocess.PIPE,
+                    text=True,
+                )
+            except OSError as e:
+                raise ValueError(f"password_command can not run: {e}") from e
+            if result.returncode != 0:
+                raise ValueError(
+                    f"password_command exited with status {result.returncode}"
+                )
+            lines = result.stdout.splitlines()
+            return lines[0] if lines else ""
+
+        return self.password
 
 
 @dataclass

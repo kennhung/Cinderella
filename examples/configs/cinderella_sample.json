@@ -10,6 +10,13 @@
           "password": "",
           "after_processed": "keep"
         }
+      ],
+      "ctbc": [
+        {
+          "statement_type": "creditcard",
+          "password_command": "pass show bank/ctbc",
+          "after_processed": "move"
+        }
       ]
     }
   },

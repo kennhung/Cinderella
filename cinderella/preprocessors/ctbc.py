@@ -154,7 +154,12 @@ class CTBC(ProcessorBase):
         self, file: Path, settings: RawStatementProcessSettings
     ) -> ProcessedResult:
         try:
-            with pdfplumber.open(file, password=settings.password) as pdf:
+            password = settings.get_password()
+        except ValueError as e:
+            return ProcessedResult(False, f"{file}: can not get password, {e}")
+
+        try:
+            with pdfplumber.open(file, password=password) as pdf:
                 period = _statement_period(pdf.pages[0].extract_text() or "")
                 rows = []
                 for page in pdf.pages:

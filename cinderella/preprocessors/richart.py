@@ -33,7 +33,7 @@ class Richart(ProcessorBase):
 
         with zipfile.ZipFile(file) as zipfp:
             filename = zipfp.namelist()[0]  # only contains one file
-            with zipfp.open(filename, pwd=settings.password.encode()) as fp:
+            with zipfp.open(filename, pwd=settings.get_password().encode()) as fp:
                 # 0 for creditcard, 1 for bank
                 creditcard_df = pd.read_excel(fp, sheet_name=0)
                 bank_df = pd.read_excel(fp, sheet_name=1)
