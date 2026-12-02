@@ -13,6 +13,7 @@ openpyxl = "*"
 dacite = "*"
 lxml = "*"
 html5lib = "*"
+pdfplumber = "*"
 
 [dev-packages]
 flake8 = "*"

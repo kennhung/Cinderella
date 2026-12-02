@@ -2,13 +2,9 @@ import pandas as pd
 import numpy as np
 from datetime import datetime
 from decimal import Decimal
-import logging
 
 from cinderella.datatypes import Transactions, StatementType
 from cinderella.parsers.base import StatementParser
-
-# Turn off logs from pdfminer used by camelot
-logging.getLogger("pdfminer").setLevel(logging.ERROR)
 
 
 class CTBC(StatementParser):
@@ -29,6 +25,9 @@ class CTBC(StatementParser):
         }
 
     def _read_statement(self, filepath: str) -> pd.DataFrame:
+        if filepath.lower().endswith(".pdf"):
+            # PDF e-statements are converted to CSV by the ctbc preprocessor
+            return pd.DataFrame()
         try:
             df = pd.read_csv(filepath, encoding="utf8", skiprows=2, thousands=",")
         except UnicodeDecodeError:
@@ -43,11 +42,17 @@ class CTBC(StatementParser):
             date = datetime.strptime(record["交易日"], "%Y/%m/%d")
             posting_date = datetime.strptime(record["入帳日"], "%Y/%m/%d")
             title = record["摘要"]
-            if type(title) != 'string' or len(title) == 0:
+            if not isinstance(title, str) or len(title.strip()) == 0:
                 title = "VISA 簽帳卡消費"
 
-            if not np.isnan(record["支出"]):
-                price = -Decimal(record["支出"])
+            # 存入 (refunds, cashback) only exists in statements converted from PDF
+            deposit = record.get("存入", np.nan)
+            if not pd.isna(record["支出"]):
+                local_price = record["支出"]
+                price = -Decimal(str(local_price))
+            elif not pd.isna(deposit):
+                local_price = deposit
+                price = Decimal(str(local_price))
             else:
                 raise RuntimeError(
                     f"Can not parse {self.identifier} {category.name} statement {record}"
@@ -57,7 +62,8 @@ class CTBC(StatementParser):
             account = self.default_source_accounts[category]
 
             country = record["消費地"]
-            if country != "TW" and record["支出"] != record["消費地金額"]:
+            is_foreign = country != "TW" and local_price != record["消費地金額"]
+            if is_foreign:
                 foreign_price = record["消費地金額"]
 
                 if country not in self.country_currency_map:
@@ -73,7 +79,7 @@ class CTBC(StatementParser):
             transaction = self.beancount_api.make_transaction(date, title, [posting], meta={"post_date": posting_date})
 
             comment = ""
-            if country != "TW" and record["支出"] != record["消費地金額"]:
+            if is_foreign:
                 comment += f"{country} / {record["消費地金額"]} / {record["外幣折算日"]}"
 
             if comment:
