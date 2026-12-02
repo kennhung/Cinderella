@@ -39,6 +39,10 @@ class CTBC(StatementParser):
         transactions = Transactions(category, self.identifier)
 
         for _, record in records.iterrows():
+            # Foreign transaction fees are the only rows without 消費地; skip them
+            if pd.isna(record["消費地"]):
+                continue
+
             date = datetime.strptime(record["交易日"], "%Y/%m/%d")
             posting_date = datetime.strptime(record["入帳日"], "%Y/%m/%d").date()
             title = record["摘要"]
