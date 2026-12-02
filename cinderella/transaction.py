@@ -63,24 +63,26 @@ class TransactionProcessor:
         For Transactions with dedup_by_account set, remove a Transaction when a
         predefined Transaction on the same date has a posting with the same account
         and amount, regardless of narration or posting order.
+        Each predefined posting covers one statement Transaction, so an entry
+        written for several card swipes removes all of them, while one posting
+        never removes two identical statement entries.
         Matched predefined Transactions are removed from predefined_list as well,
         so later dedup passes cannot match them again.
 
             Returns:
                 None, modified in-place
         """
-        index: Dict[tuple, List[int]] = defaultdict(list)
-        predefined_by_id: Dict[int, Transaction] = {}
+        # (predefined transaction id, posting index) per (date, account, units)
+        index: Dict[tuple, List[tuple[int, int]]] = defaultdict(list)
         for predefined in predefined_list:
             for transaction in predefined:
-                predefined_by_id[id(transaction)] = transaction
-                for posting in transaction.postings:
+                for posting_index, posting in enumerate(transaction.postings):
                     if posting.units is None:
                         continue
                     key = (transaction.date, posting.account, posting.units)
-                    index[key].append(id(transaction))
+                    index[key].append((id(transaction), posting_index))
 
-        consumed: set[int] = set()
+        consumed: set[tuple[int, int]] = set()
         for transactions in transactions_list:
             if not transactions.dedup_by_account:
                 continue
@@ -88,7 +90,7 @@ class TransactionProcessor:
             for transaction in transactions:
                 posting = transaction.postings[0]
                 key = (transaction.date, posting.account, posting.units)
-                match = next((i for i in index.get(key, []) if i not in consumed), None)
+                match = next((p for p in index.get(key, []) if p not in consumed), None)
                 if match is None:
                     unique_transactions.append(transaction)
                 else:
@@ -97,8 +99,9 @@ class TransactionProcessor:
             transactions.clear()
             transactions.extend(unique_transactions)
 
+        matched_ids = {transaction_id for transaction_id, _ in consumed}
         for predefined in predefined_list:
-            remaining = [t for t in predefined if id(t) not in consumed]
+            remaining = [t for t in predefined if id(t) not in matched_ids]
             predefined.clear()
             predefined.extend(remaining)
 

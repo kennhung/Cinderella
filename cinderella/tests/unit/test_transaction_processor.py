@@ -223,3 +223,46 @@ class TestDedupByAccountAndAmount:
 
         assert len(autogen) == 1
         assert len(predefined) == 1
+
+    def test_each_posting_covers_one_entry(self, transaction_processor):
+        date = datetime.now().date()
+        predefined = Transactions(StatementType.ignored, "ignored")
+        # one hand-written entry for two card swipes
+        predefined.append(
+            self._make(date, "麵包店", [
+                self._posting("Expenses:Food:Drink", "60"),
+                self._posting("Expenses:Food:Snack", "62"),
+                self._posting("Expenses:Food:Snack", "90"),
+                self._posting("Liabilities:Debit:CTBC", "-90"),
+                self._posting("Liabilities:Debit:CTBC", "-122"),
+            ])
+        )
+        autogen = Transactions(StatementType.creditcard, "ctbc")
+        autogen.dedup_by_account = True
+        autogen.append(self._make(date, "VISA", [self._posting("Liabilities:Debit:CTBC", "-122")]))
+        autogen.append(self._make(date, "VISA", [self._posting("Liabilities:Debit:CTBC", "-90")]))
+
+        transaction_processor.dedup_by_account_and_amount([predefined], [autogen])
+
+        assert len(autogen) == 0
+        assert len(predefined) == 0
+
+    def test_same_amount_postings_cover_one_entry_each(self, transaction_processor):
+        date = datetime.now().date()
+        predefined = Transactions(StatementType.ignored, "ignored")
+        predefined.append(
+            self._make(date, "來回公車", [
+                self._posting("Expenses:Transport:Bus", "30"),
+                self._posting("Assets:EasyCard:NYCU", "-15"),
+                self._posting("Assets:EasyCard:NYCU", "-15"),
+            ])
+        )
+        autogen = Transactions(StatementType.bank, "easycard")
+        autogen.dedup_by_account = True
+        for _ in range(3):
+            autogen.append(self._make(date, "公車", [self._posting("Assets:EasyCard:NYCU", "-15")]))
+
+        transaction_processor.dedup_by_account_and_amount([predefined], [autogen])
+
+        # two postings remove two of the three identical statement entries
+        assert len(autogen) == 1
