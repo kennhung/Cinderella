@@ -3,9 +3,36 @@ from decimal import Decimal
 
 import pytest
 
+from beancount.core import convert
+from beancount.core.amount import Amount
+
+from cinderella.classifier import AccountClassifier
 from cinderella.datatypes import StatementType
 from cinderella.parsers.ctbc import CTBC as CTBCParser
 from cinderella.preprocessors.ctbc import CSV_COLUMNS, parse_card_rows
+from cinderella.settings import CinderellaSettings
+
+
+def make_classifier_settings() -> CinderellaSettings:
+    ok, settings = CinderellaSettings.from_dict(
+        {
+            "statement_settings": {
+                "raw_statement_folder": "",
+                "ready_statement_folder": "",
+                "backup_statement_folder": "",
+            },
+            "beancount_settings": {
+                "output_beanfiles_folder": "",
+                "ignored_beanfiles_folder": "",
+                "overwrite_beanfiles_folder": "",
+            },
+            "ledger_processing_settings": {},
+            "default_accounts": {"expenses": "Expenses:Other"},
+            "mappings": {},
+        }
+    )
+    assert ok, settings
+    return settings
 
 
 def word(text, x0, x1, top=100.0):
@@ -119,15 +146,29 @@ class TestCTBCCardParser:
         # beancount metadata only takes dates; a datetime prints as invalid syntax
         assert type(local.meta["post_date"]) is date
         assert local.meta["post_date"].isoformat() == "2025-03-05"
-        assert local.postings[0].units.number == Decimal("100.00")
+        assert local.postings[0].units.number == Decimal("-100.00")
 
         assert foreign.narration == "ACME*"
-        assert foreign.postings[0].units.number == Decimal("300.00")
+        assert foreign.postings[0].units.number == Decimal("-300.00")
         assert foreign.postings[0].meta["foreign_currency"] == "USD"
         assert Decimal(foreign.postings[0].meta["foreign_price"]) == Decimal("10.00")
 
         assert cashback.narration == "CASH BACK"
-        assert cashback.postings[0].units.number == Decimal("-20.00")
+        assert cashback.postings[0].units.number == Decimal("20.00")
+
+    def test_balanced_after_classifying(self, statement):
+        transactions = CTBCParser().parse(StatementType.creditcard, str(statement))
+        AccountClassifier(make_classifier_settings()).classify_account(transactions)
+
+        for transaction in transactions:
+            weights = [convert.get_weight(p) for p in transaction.postings]
+            assert {w.currency for w in weights} == {"TWD"}
+            assert abs(sum(w.number for w in weights)) < Decimal("0.01"), transaction
+
+        local, foreign, cashback = transactions
+        assert local.postings[1].units.number == Decimal("100.00")
+        assert foreign.postings[1].units == Amount(Decimal("10.00"), "USD")
+        assert cashback.postings[1].units.number == Decimal("-20.00")
 
     def test_pdf_is_left_to_preprocessor(self, tmp_path):
         pdf = tmp_path / "creditcard" / "ctbc.pdf"

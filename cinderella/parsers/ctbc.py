@@ -64,18 +64,20 @@ class CTBC(StatementParser):
             country = record["消費地"]
             is_foreign = country != "TW" and local_price != record["消費地金額"]
             if is_foreign:
-                # A string, so the classifier's Decimal() does not pick up float error
-                foreign_price = str(record["消費地金額"])
+                # The classifier books this as the expense, so it carries the
+                # opposite sign of the card posting. A string, so its Decimal()
+                # does not pick up float error.
+                foreign_price = str(Decimal(str(record["消費地金額"])).copy_sign(-price))
 
                 if country not in self.country_currency_map:
                     raise RuntimeError(
                         f"Can not parse {self.identifier} {category.name} statement {record}"
                     )
 
-                amount = self.beancount_api.make_amount(-price, currency)
+                amount = self.beancount_api.make_amount(price, currency)
                 posting = self.beancount_api.make_posting(account, amount, meta={"foreign_currency": self.country_currency_map[country], "foreign_price": foreign_price})
             else:
-                posting = self.beancount_api.make_simple_posting(account, -price, currency)
+                posting = self.beancount_api.make_simple_posting(account, price, currency)
 
             transaction = self.beancount_api.make_transaction(date, title, [posting], meta={"post_date": posting_date})
 
