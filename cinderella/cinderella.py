@@ -80,6 +80,10 @@ class Cinderella:
             StatementType.ignored,
         )
         pre_defined_trans_list = [custom_transactions, ignored_transactions]
+        # hand-written entries may differ in narration or posting order
+        self.processor.dedup_by_account_and_amount(
+            pre_defined_trans_list, autogen_trans_list
+        )
         self.processor.dedup_by_title_and_amount(
             pre_defined_trans_list + autogen_trans_list
         )

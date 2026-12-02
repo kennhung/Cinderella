@@ -177,3 +177,49 @@ class TestUtilFunction:
     def test_gen_lookback_perm(self, transaction_processor, lookback_days, expected):
         result = transaction_processor._gen_lookback_perm(lookback_days)
         assert result == expected
+
+
+class TestDedupByAccountAndAmount:
+    @staticmethod
+    def _make(date, narration, postings):
+        return Transaction({}, date, "*", None, narration, set(), set(), postings)  # type: ignore
+
+    @staticmethod
+    def _posting(account, number):
+        from beancount.core.amount import Amount
+        from beancount.core.data import Posting
+
+        return Posting(account, Amount(Decimal(number), "TWD"), None, None, None, {})
+
+    def test_matches_regardless_of_narration_and_order(self, transaction_processor):
+        date = datetime.now().date()
+        predefined = Transactions(StatementType.ignored, "ignored")
+        predefined.append(
+            self._make(date, "先導公車", [
+                self._posting("Expenses:Transport:Bus", "15"),
+                self._posting("Assets:EasyCard:NYCU", "-15"),
+            ])
+        )
+        autogen = Transactions(StatementType.bank, "easycard")
+        autogen.dedup_by_account = True
+        autogen.append(self._make(date, "國光客運", [self._posting("Assets:EasyCard:NYCU", "-15")]))
+        autogen.append(self._make(date, "國光客運", [self._posting("Assets:EasyCard:NYCU", "-15")]))
+
+        transaction_processor.dedup_by_account_and_amount([predefined], [autogen])
+
+        # one predefined entry only covers one statement entry
+        assert len(autogen) == 1
+        # matched predefined entry cannot be reused by later dedup passes
+        assert len(predefined) == 0
+
+    def test_skips_sources_without_flag(self, transaction_processor):
+        date = datetime.now().date()
+        predefined = Transactions(StatementType.ignored, "ignored")
+        predefined.append(self._make(date, "x", [self._posting("Assets:Bank", "10")]))
+        autogen = Transactions(StatementType.bank, "bank")
+        autogen.append(self._make(date, "y", [self._posting("Assets:Bank", "10")]))
+
+        transaction_processor.dedup_by_account_and_amount([predefined], [autogen])
+
+        assert len(autogen) == 1
+        assert len(predefined) == 1

@@ -54,6 +54,54 @@ class TransactionProcessor:
 
         self.dedup(transactions_list, hash_function, lookback_days)
 
+    def dedup_by_account_and_amount(
+        self,
+        predefined_list: list[Transactions],
+        transactions_list: list[Transactions],
+    ):
+        """
+        For Transactions with dedup_by_account set, remove a Transaction when a
+        predefined Transaction on the same date has a posting with the same account
+        and amount, regardless of narration or posting order.
+        Matched predefined Transactions are removed from predefined_list as well,
+        so later dedup passes cannot match them again.
+
+            Returns:
+                None, modified in-place
+        """
+        index: Dict[tuple, List[int]] = defaultdict(list)
+        predefined_by_id: Dict[int, Transaction] = {}
+        for predefined in predefined_list:
+            for transaction in predefined:
+                predefined_by_id[id(transaction)] = transaction
+                for posting in transaction.postings:
+                    if posting.units is None:
+                        continue
+                    key = (transaction.date, posting.account, posting.units)
+                    index[key].append(id(transaction))
+
+        consumed: set[int] = set()
+        for transactions in transactions_list:
+            if not transactions.dedup_by_account:
+                continue
+            unique_transactions = []
+            for transaction in transactions:
+                posting = transaction.postings[0]
+                key = (transaction.date, posting.account, posting.units)
+                match = next((i for i in index.get(key, []) if i not in consumed), None)
+                if match is None:
+                    unique_transactions.append(transaction)
+                else:
+                    consumed.add(match)
+
+            transactions.clear()
+            transactions.extend(unique_transactions)
+
+        for predefined in predefined_list:
+            remaining = [t for t in predefined if id(t) not in consumed]
+            predefined.clear()
+            predefined.extend(remaining)
+
     def merge_same_date_amount(
         self,
         transactions_list: list[Transactions],
