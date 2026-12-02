@@ -112,9 +112,6 @@ def parse_card_rows(words: list[dict]) -> list[dict]:
             raise ValueError(
                 f"Expected exactly one of 支出/存入: {' '.join(w['text'] for w in line)}"
             )
-        # Foreign transaction fees are the only rows without 消費地; leave them out
-        if not row["消費地"]:
-            continue
         rows.append(row)
 
     return rows

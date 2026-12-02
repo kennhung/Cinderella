@@ -91,8 +91,9 @@ class TestParseCardRows:
         assert row["摘要"] == ""
         assert set(row) == set(CSV_COLUMNS)
 
-    def test_skips_foreign_transaction_fee(self):
-        # fee rows have no 消費地 but share the foreign row's 外幣折算日
+    def test_keeps_foreign_transaction_fee(self):
+        # The CSV keeps every row of the statement; the parser skips fees.
+        # Fee rows have no 消費地 but share the foreign row's 外幣折算日
         words = card_line(
             100,
             word("ACME", 241, 262, 100),
@@ -108,7 +109,7 @@ class TestParseCardRows:
         )
 
         rows = parse_card_rows(words)
-        assert [r["摘要"] for r in rows] == ["ACME"]
+        assert [(r["支出"], r["消費地"]) for r in rows] == [("300.00", "US"), ("5.00", "")]
 
     def test_skips_bank_and_period_lines(self):
         words = [
