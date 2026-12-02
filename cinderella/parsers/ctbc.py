@@ -40,7 +40,7 @@ class CTBC(StatementParser):
 
         for _, record in records.iterrows():
             date = datetime.strptime(record["交易日"], "%Y/%m/%d")
-            posting_date = datetime.strptime(record["入帳日"], "%Y/%m/%d")
+            posting_date = datetime.strptime(record["入帳日"], "%Y/%m/%d").date()
             title = record["摘要"]
             if not isinstance(title, str) or len(title.strip()) == 0:
                 title = "VISA 簽帳卡消費"
@@ -64,7 +64,8 @@ class CTBC(StatementParser):
             country = record["消費地"]
             is_foreign = country != "TW" and local_price != record["消費地金額"]
             if is_foreign:
-                foreign_price = record["消費地金額"]
+                # A string, so the classifier's Decimal() does not pick up float error
+                foreign_price = str(record["消費地金額"])
 
                 if country not in self.country_currency_map:
                     raise RuntimeError(

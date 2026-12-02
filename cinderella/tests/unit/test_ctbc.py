@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal
 
 import pytest
@@ -115,11 +116,15 @@ class TestCTBCCardParser:
         local, foreign, cashback = transactions
         assert local.narration == "VISA 簽帳卡消費"
         assert local.date.isoformat() == "2025-03-01"
+        # beancount metadata only takes dates; a datetime prints as invalid syntax
+        assert type(local.meta["post_date"]) is date
+        assert local.meta["post_date"].isoformat() == "2025-03-05"
         assert local.postings[0].units.number == Decimal("100.00")
 
         assert foreign.narration == "ACME*"
         assert foreign.postings[0].units.number == Decimal("300.00")
         assert foreign.postings[0].meta["foreign_currency"] == "USD"
+        assert Decimal(foreign.postings[0].meta["foreign_price"]) == Decimal("10.00")
 
         assert cashback.narration == "CASH BACK"
         assert cashback.postings[0].units.number == Decimal("-20.00")
